@@ -1,0 +1,27 @@
+{
+  "roi": {
+    "left": 1214,
+    "top": 181,
+    "width": 497,
+    "height": 235
+  },
+  "capture_fps": 3,
+  "context_window": 5,
+  "change_threshold": 0.01,
+  "min_text_density": 0.005,
+  "ocr_confidence_min": 0.6,
+  "system_prompt": "",
+  "diff_threshold": 0.95,
+  "ocr_engine": "paddleocr",
+  "opacity": 0.85,
+  "ollama_model": "kr-sys/mistral-ko-q5:latest",
+  "ollama_host": "http://localhost:11434",
+  "anchor_pixel": {
+    "x": 0,
+    "y": 0,
+    "r": 0,
+    "g": 0,
+    "b": 0,
+    "tolerance": 20
+  }
+}

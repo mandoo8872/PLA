@@ -109,6 +109,26 @@ QLabel#title_label {
     font-weight: bold;
     padding: 4px 8px;
 }
+
+/* ── Ollama Toggle Button ──────────────────────────────── */
+QPushButton#ollama_on {
+    background: rgba(30, 80, 50, 220);
+    border: 1px solid rgba(60, 160, 90, 200);
+    color: #a0f0b0;
+}
+QPushButton#ollama_on:hover {
+    background: rgba(40, 100, 60, 240);
+    border-color: rgba(80, 200, 110, 220);
+}
+QPushButton#ollama_off {
+    background: rgba(80, 35, 35, 220);
+    border: 1px solid rgba(160, 60, 60, 200);
+    color: #f0a0a0;
+}
+QPushButton#ollama_off:hover {
+    background: rgba(100, 45, 45, 240);
+    border-color: rgba(200, 80, 80, 220);
+}
 """
 
 # Status indicator colors

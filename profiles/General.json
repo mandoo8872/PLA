@@ -1,0 +1,13 @@
+{
+  "active_profile": "Palia",
+  "llm_backend": "ollama",
+  "model": "gemma2:9b",
+  "ollama_url": "http://localhost:11434",
+  "ui": {
+    "opacity": 0.85,
+    "font_size": 13,
+    "width": 380,
+    "theme": "dark"
+  },
+  "log_level": "INFO"
+}

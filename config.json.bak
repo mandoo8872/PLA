@@ -1,0 +1,24 @@
+{
+  "model": "gemma2:9b",
+  "ollama_url": "http://localhost:11434",
+  "roi": {
+    "left": 1214,
+    "top": 181,
+    "width": 479,
+    "height": 245
+  },
+  "ui": {
+    "opacity": 0.85,
+    "font_size": 13,
+    "width": 380,
+    "theme": "dark"
+  },
+  "capture_fps": 3,
+  "context_window": 5,
+  "change_threshold": 0.01,
+  "min_text_density": 0.005,
+  "ocr_confidence_min": 0.6,
+  "log_level": "INFO",
+  "llm_backend": "ollama",
+  "diff_threshold": 0.95
+}

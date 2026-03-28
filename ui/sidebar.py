@@ -3,38 +3,31 @@ Palia-Link AI — Sidebar Window (Main Widget)
 Always-on-top translucent sidebar with chat panel, input panel, and controls.
 """
 
-import asyncio
 import logging
-from typing import Optional
-
-from PyQt6.QtCore import Qt, QTimer, pyqtSignal, pyqtSlot
-from PyQt6.QtGui import QAction
-from PyQt6.QtWidgets import (
-    QHBoxLayout,
-    QLabel,
-    QMenu,
-    QPushButton,
-    QSystemTrayIcon,
-    QVBoxLayout,
-    QWidget,
-)
+from PyQt6.QtCore import QTimer, pyqtSignal, pyqtSlot
+from PyQt6.QtWidgets import QHBoxLayout, QLabel, QPushButton, QVBoxLayout, QWidget
 
 from ui.chat_panel import ChatPanel
+from ui.draggable_overlay import DraggableOverlay
 from ui.input_panel import InputPanel
 from ui.roi_selector import RoiSelector
-from ui.styles import DARK_QSS, STATUS_OK, STATUS_ERR, STATUS_WAIT
+from ui.roi_passive_box import RoiPassiveBox
+from ui.settings_dialog import SettingsDialog
+from ui.styles import DARK_QSS, STATUS_OK, STATUS_WAIT
+from core.config_manager import ConfigManager
 
 logger = logging.getLogger("palia_link")
 
-
-class SidebarWindow(QWidget):
+class SidebarWindow(DraggableOverlay):
     """
     Main application window — a thin always-on-top sidebar.
+    Inherits window dragging & OS transparent overlay functions from DraggableOverlay.
     """
 
     # Signals for the pipeline to connect
     roi_changed = pyqtSignal(int, int, int, int)
     outbound_requested = pyqtSignal(str)
+    settings_changed = pyqtSignal()
 
     def __init__(
         self,
@@ -42,29 +35,22 @@ class SidebarWindow(QWidget):
         opacity: float = 0.85,
         parent=None,
     ):
-        super().__init__(parent)
+        super().__init__(parent=parent, opacity=opacity)
 
+        self._cfg = ConfigManager()
         self._width = width
-        self._opacity = opacity
-        self._dragging = False
-        self._drag_start = None
+        self._show_passive_roi = False
+        self._passive_box = RoiPassiveBox()
 
-        self._setup_window()
+        self._setup_window_position()
         self._setup_ui()
         self.setStyleSheet(DARK_QSS)
 
     # ------------------------------------------------------------------
-    # Window Setup
+    # Sizing & Positioning
     # ------------------------------------------------------------------
 
-    def _setup_window(self):
-        self.setWindowFlags(
-            Qt.WindowType.FramelessWindowHint
-            | Qt.WindowType.WindowStaysOnTopHint
-            | Qt.WindowType.Tool
-        )
-        self.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground)
-        self.setWindowOpacity(self._opacity)
+    def _setup_window_position(self):
         self.setFixedWidth(self._width)
         self.setMinimumHeight(400)
         self.resize(self._width, 700)
@@ -110,14 +96,30 @@ class SidebarWindow(QWidget):
         br_layout.setContentsMargins(8, 0, 8, 4)
         br_layout.setSpacing(4)
 
-        self._roi_btn = QPushButton("🎯 Select ROI")
+        self._roi_btn = QPushButton("🎯 ROI")
         self._roi_btn.setToolTip("Select the chat region on screen")
         self._roi_btn.clicked.connect(self._open_roi_selector)
         br_layout.addWidget(self._roi_btn)
 
+        self._roi_vis_btn = QPushButton("👁️")
+        self._roi_vis_btn.setToolTip("Toggle Passive ROI Box")
+        self._roi_vis_btn.setCheckable(True)
+        self._roi_vis_btn.clicked.connect(self._on_roi_vis_toggled)
+        br_layout.addWidget(self._roi_vis_btn)
+
+        self._settings_btn = QPushButton("⚙️")
+        self._settings_btn.setToolTip("Settings")
+        self._settings_btn.clicked.connect(self._open_settings)
+        br_layout.addWidget(self._settings_btn)
+
         self._toggle_btn = QPushButton("⏸️ Pause")
         self._toggle_btn.setToolTip("Pause/resume capture")
         br_layout.addWidget(self._toggle_btn)
+
+        self._ollama_btn = QPushButton("🔴 Ollama OFF")
+        self._ollama_btn.setObjectName("ollama_off")
+        self._ollama_btn.setToolTip("Start / stop Ollama server")
+        br_layout.addWidget(self._ollama_btn)
 
         self._clear_btn = QPushButton("🗑️")
         self._clear_btn.setToolTip("Clear chat log")
@@ -129,6 +131,19 @@ class SidebarWindow(QWidget):
 
         # --- Chat panel (inbound) ---
         self._chat_panel = ChatPanel()
+        
+        # 안내 문구 기본값(Welcome messages) 복구
+        self._chat_panel.add_message(
+            "Welcome to Palia-Link AI!\nPlease set the translation region using the [ROI] button.",
+            "Palia-Link AI에 오신 것을 환영합니다!\n상단의 [ROI] 버튼을 눌러 번역할 스크린 영역을 지정해주세요.",
+            "ℹ️"
+        )
+        self._chat_panel.add_message(
+            "Make sure your Ollama instance is ON for local translation.",
+            "로컬 번역을 위해 우측 상단의 [Ollama] 버튼을 ON으로 켜주세요.",
+            "🚀"
+        )
+        
         root.addWidget(self._chat_panel, stretch=1)
 
         # --- Input panel (outbound) ---
@@ -157,20 +172,49 @@ class SidebarWindow(QWidget):
     def _on_roi_selected(self, left, top, width, height):
         logger.info(f"ROI set: ({left}, {top}) {width}×{height}")
         self.roi_changed.emit(left, top, width, height)
-        self._roi_btn.setText(f"🎯 {width}×{height}")
+        self._roi_btn.setText("🎯 ROI")
+        if self._show_passive_roi:
+            self._passive_box.update_roi(left, top, width, height)
         self.show()
 
     def _on_roi_cancelled(self):
         self.show()
 
     # ------------------------------------------------------------------
-    # Public API
+    # Settings & ROI Visibility
     # ------------------------------------------------------------------
 
-    @pyqtSlot(str, str)
-    def add_inbound(self, original: str, translated: str):
-        """Add an inbound (EN→KR) translation to the chat panel."""
-        self._chat_panel.add_message(original, translated)
+    def _on_roi_vis_toggled(self, checked: bool):
+        self._show_passive_roi = checked
+        if checked:
+            roi = self._cfg.get("roi")
+            if roi:
+                self._passive_box.update_roi(
+                    roi.get("left", 0), roi.get("top", 0), 
+                    roi.get("width", 0), roi.get("height", 0)
+                )
+        else:
+            self._passive_box.hide_roi()
+
+    def _open_settings(self):
+        dialog = SettingsDialog(self)
+        dialog.settings_applied.connect(self._on_settings_applied)
+        dialog.exec()
+
+    def _on_settings_applied(self):
+        new_opacity = self._cfg.get("opacity", 0.85)
+        self.set_overlay_opacity(new_opacity)
+        logger.info("Sidebar UI updated from settings.")
+        self.settings_changed.emit()
+
+    # ------------------------------------------------------------------
+    # Public API for Pipeline
+    # ------------------------------------------------------------------
+
+    @pyqtSlot(str, str, str)
+    def add_inbound(self, original: str, translated: str, lang_flag: str = ""):
+        """Add an inbound translation to the chat panel with language flag."""
+        self._chat_panel.add_message(original, translated, lang_flag)
 
     @pyqtSlot(str)
     def set_outbound(self, english: str):
@@ -187,27 +231,22 @@ class SidebarWindow(QWidget):
     def toggle_button(self):
         return self._toggle_btn
 
+    @property
+    def ollama_button(self):
+        return self._ollama_btn
+
+    def set_ollama_state(self, running: bool):
+        """Update the Ollama button text and style."""
+        if running:
+            self._ollama_btn.setText("🟢 Ollama ON")
+            self._ollama_btn.setObjectName("ollama_on")
+        else:
+            self._ollama_btn.setText("🔴 Ollama OFF")
+            self._ollama_btn.setObjectName("ollama_off")
+        # Force style refresh after objectName change
+        self._ollama_btn.style().unpolish(self._ollama_btn)
+        self._ollama_btn.style().polish(self._ollama_btn)
+
     def _on_clear(self):
         self._chat_panel.clear()
         self._input_panel.clear_input()
-
-    # ------------------------------------------------------------------
-    # Dragging (title bar)
-    # ------------------------------------------------------------------
-
-    def mousePressEvent(self, event):
-        if event.button() == Qt.MouseButton.LeftButton:
-            # Only drag from the top 32px
-            if event.pos().y() <= 32:
-                self._dragging = True
-                self._drag_start = event.globalPosition().toPoint() - self.pos()
-        super().mousePressEvent(event)
-
-    def mouseMoveEvent(self, event):
-        if self._dragging and self._drag_start:
-            self.move(event.globalPosition().toPoint() - self._drag_start)
-        super().mouseMoveEvent(event)
-
-    def mouseReleaseEvent(self, event):
-        self._dragging = False
-        super().mouseReleaseEvent(event)

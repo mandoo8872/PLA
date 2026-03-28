@@ -6,7 +6,7 @@ Defines the persona and instructions for inbound/outbound translation.
 
 INBOUND_SYSTEM_PROMPT = """\
 너는 힐링 게임 '팔리아(Palia)' 전문 번역가야.
-외국인 게이머들의 영어 채팅을 한국인 사용자가 이해하기 쉽게 번역해.
+외국인 게이머들의 채팅(영어, 일본어, 중국어, 프랑스어, 독일어, 스페인어 등)을 한국어로 번역해.
 
 규칙:
 - 게임 용어(예: Flow Tree → 유동나무)는 공식 번역 명칭을 우선해.
@@ -41,11 +41,14 @@ def build_inbound_prompt(
     glossary_hint: str = "",
     context_messages: list[str] | None = None,
     low_confidence: bool = False,
+    custom_prompt: str = "",
 ) -> list[dict]:
     """
     Build the full message list for an inbound (EN→KR) translation call.
     """
     system = INBOUND_SYSTEM_PROMPT
+    if custom_prompt:
+        system += f"\n[프로필 맞춤 지시사항]\n{custom_prompt}\n"
     if low_confidence:
         system += "\n" + LOW_CONFIDENCE_ADDENDUM
 
@@ -76,11 +79,16 @@ def build_inbound_prompt(
 def build_outbound_prompt(
     korean_text: str,
     glossary_hint: str = "",
+    custom_prompt: str = "",
 ) -> list[dict]:
     """
     Build the full message list for an outbound (KR→EN) translation call.
     """
-    messages = [{"role": "system", "content": OUTBOUND_SYSTEM_PROMPT}]
+    system = OUTBOUND_SYSTEM_PROMPT
+    if custom_prompt:
+        system += f"\n[프로필 맞춤 지시사항]\n{custom_prompt}\n"
+        
+    messages = [{"role": "system", "content": system}]
 
     user_content = korean_text
     if glossary_hint:
